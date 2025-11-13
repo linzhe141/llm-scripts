@@ -11,24 +11,46 @@ import ora from 'ora'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const model = createModel()
-const words = vocabulary.map((i) => i.word).slice(0, 2)
-const sliceSize = 1
-const outputFile = path.resolve(__dirname, './output.md')
+const sliceSize = 10
+const outputFile = path.resolve(
+  __dirname,
+  '../../assets/generate-mock-f1-news/output.md'
+)
+
+const words = vocabulary.map((i) => ({ id: i.id, word: i.word }))
+type WORDS = typeof words
+
+const prevFilePath = path.resolve(
+  __dirname,
+  '../../assets/generate-mock-f1-news/prev.json'
+)
 
 export async function main() {
   try {
+    let pendingProcessWords = words
+
+    if (fs.existsSync(prevFilePath)) {
+      const prev = JSON.parse(fs.readFileSync(prevFilePath, 'utf-8')) as WORDS
+      const prevIds = new Set(prev.map((i) => i.id))
+      pendingProcessWords = words.filter((i) => !prevIds.has(i.id))
+      if (pendingProcessWords.length === 0) {
+        console.log(chalk.green.bold('本次没有新增的内容\n'))
+        return
+      }
+    }
+
     console.log(chalk.cyan.bold('\n🚀 Starting LLM CLI...\n'))
     console.log(
       chalk.gray(`→ Total words: ${words.length}, Slice size: ${sliceSize}\n`)
     )
 
-    for (let i = 0; i < words.length; i += sliceSize) {
-      const slice = words.slice(i, i + sliceSize)
-      const prompt = getPrompt(slice)
+    for (let i = 0; i < pendingProcessWords.length; i += sliceSize) {
+      const slice = pendingProcessWords.slice(i, i + sliceSize)
+      const prompt = getPrompt(slice.map((i) => i.word))
 
       console.log(
         chalk.yellowBright(
-          `🧩 Batch [${i / sliceSize + 1}] — Words: ${slice.join(', ')}\n`
+          `🧩 Batch [${i / sliceSize + 1}] — Words: ${slice.map((i) => i.word).join(', ')}\n`
         )
       )
 
@@ -52,6 +74,8 @@ export async function main() {
       console.log(chalk.gray('------------------\n'))
       // break // remove this to process all batches
     }
+
+    fs.writeFileSync(prevFilePath, JSON.stringify(words))
     console.log(chalk.green.bold('✅ Everything is successful!\n'))
   } catch (err) {
     console.error(chalk.red('❌ Error:'), err)
